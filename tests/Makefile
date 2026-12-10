@@ -7,10 +7,10 @@ fmasterslave_new: fmasterslave_new.f
 	mpifort -I../include fmasterslave_new.f -L../src -ltorc -lpthread -lm -o fmasterslave_new
 
 cmasterslave_new: cmasterslave_new.c
-	mpicc -I../include -std=gnu17 cmasterslave_new.c -L../src -ltorc -lpthread -lm -o cmasterslave_new
+	mpicc -I../include cmasterslave_new.c -L../src -ltorc -lpthread -lm -o cmasterslave_new
 
 cmasterslave: cmasterslave.c
-	mpicc -I../include -std=gnu17 cmasterslave.c -L../src -ltorc -lpthread -lm -o cmasterslave
+	mpicc -I../include cmasterslave.c -L../src -ltorc -lpthread -lm -o cmasterslave
 
 
 clean:

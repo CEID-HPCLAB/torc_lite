@@ -444,8 +444,8 @@ void _torc_opt (int argc, char *argv[])
         thread_safe = 1;
 
     kthreads = TORC_DEF_CPUS;
-    s = (char *) getenv("OMP_NUM_THREADS");
-    if (s != 0 && sscanf(s, "%d", &val) == 1 && val > 0) kthreads = val;
+    /* s = (char *) getenv("OMP_NUM_THREADS");
+    if (s != 0 && sscanf(s, "%d", &val) == 1 && val > 0) kthreads = val;*/
 
     s = (char *) getenv("TORC_WORKERS");
     if (s != 0 && sscanf(s, "%d", &val) == 1 && val > 0) kthreads = val;

@@ -30,8 +30,17 @@ AC_CANONICAL_TARGET
 AC_CONFIG_HEADERS(include/torc_config.h)
 AM_INIT_AUTOMAKE
 
+
 AC_PROG_CC(mpicc)
 AC_PROG_F77(mpif90)
+
+# Default to GNU C17 unless the user explicitly selects a C standard.
+case " $CFLAGS " in
+    *" -std="*) ;;
+    *) CFLAGS="$CFLAGS -std=gnu17" ;;
+esac
+
+AC_MSG_NOTICE([CFLAGS=$CFLAGS])
 
 AC_LANG([C])
 AC_PROG_CPP

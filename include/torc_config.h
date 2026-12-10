@@ -9,7 +9,7 @@
 /* explicit cache line size */
 #define CACHE_LINE_SIZE 128
 
-/* Define to dummy `main' function (if any) required to link to the Fortran
+/* Define to dummy 'main' function (if any) required to link to the Fortran
    libraries. */
 /* #undef F77_DUMMY_MAIN */
 
@@ -20,7 +20,7 @@
 /* As F77_FUNC, but for C identifiers containing underscores. */
 #define F77_FUNC_(name,NAME) name ## _
 
-/* Define if F77 and FC dummy `main' functions are identical. */
+/* Define if F77 and FC dummy 'main' functions are identical. */
 /* #undef FC_DUMMY_MAIN_EQ_F77 */
 
 /* Define to 1 if you have the <inttypes.h> header file. */
@@ -29,7 +29,7 @@
 /* Define to 1 if you have the <pthread.h> header file. */
 #define HAVE_PTHREAD_H 1
 
-/* Define to 1 if you have the `sched_yield' function. */
+/* Define to 1 if you have the 'sched_yield' function. */
 #define HAVE_SCHED_YIELD 1
 
 /* Define to 1 if you have the <stdint.h> header file. */
@@ -77,7 +77,7 @@
 /* Define to the version of this package. */
 #define PACKAGE_VERSION "0.1a"
 
-/* Define to 1 if all of the C90 standard headers exist (not just the ones
+/* Define to 1 if all of the C89 standard headers exist (not just the ones
    required in a freestanding environment). This macro is provided for
    backward compatibility; new code need not use it. */
 #define STDC_HEADERS 1

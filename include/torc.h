@@ -104,5 +104,47 @@ int  torc_fetch_work();    // for dr
 }
 #endif
 
+
+
+/*
+ * C23 compatibility for TORC task function pointers.
+ *
+ * In C23, void (*)() is equivalent to void (*)(void).
+ * Explicit casts at the API boundary allow existing
+ * task functions with arbitrary argument lists.
+ *
+ * The TORC runtime itself should still be compiled
+ * with -std=gnu17.
+ */
+#if !defined(__cplusplus) && \
+    defined(__STDC_VERSION__) && \
+    (__STDC_VERSION__ >= 202000L) && \
+    !defined(TORC_DISABLE_C23_COMPAT)
+
+typedef void (*torc_generic_task_t)(void);
+
+#define torc_task(queue, fn, ...) \
+    (torc_task)((queue), \
+                (torc_generic_task_t)(fn), __VA_ARGS__)
+
+#define torc_task_detached(queue, fn, ...) \
+    (torc_task_detached)((queue), \
+                         (torc_generic_task_t)(fn), __VA_ARGS__)
+
+#define torc_task_ex(queue, invisible, fn, ...) \
+    (torc_task_ex)((queue), (invisible), \
+                   (torc_generic_task_t)(fn), __VA_ARGS__)
+
+#define torc_task_direct(queue, fn, ...) \
+    (torc_task_direct)((queue), \
+                       (torc_generic_task_t)(fn), __VA_ARGS__)
+
+#define torc_create_packed(queue, fn, ...) \
+    (torc_create_packed)((queue), \
+                         (torc_generic_task_t)(fn), __VA_ARGS__)
+
+#endif /* C23 compatibility */
+
+
 #endif
 
