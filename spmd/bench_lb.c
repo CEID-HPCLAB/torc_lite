@@ -9,6 +9,8 @@
  *                 generate A_b (M x W) from b, Z = A_b^T Q, Y += A_b Z.
  *
  * NOT DistPCA: blocks are generated, not read; no decode, no QR, no eig.
+ * Block generation is OpenMP-parallel when compiled with -fopenmp
+ * (thread count from OMP_NUM_THREADS); without it, it is serial.
  * Requires TORC_WORKERS=1 (one torc worker per process; BLAS may be threaded).
  *
  * Environment:
@@ -28,6 +30,9 @@
 #include <math.h>
 #include <torc.h>
 #include <cblas.h>
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 
 static int M = 4000, W = 500, K = 8, NB = 32, BPT = 1, PASSES = 5;
 static int LB = 1, SLOW_RANK = -1, SLOW_FACTOR = 1;
@@ -43,6 +48,7 @@ static double *Xtmp;   /* M x K, sink for the extra (discarded) slowdown work */
 
 static int tasks_foreign, blocks_foreign;  /* executed here, owned elsewhere */
 static double busy_local;                  /* seconds inside tasks */
+static double gen_local, gemm_local;       /* split of busy_local */
 static MPI_Comm comm;
 
 static int env_int(const char *name, int def, int minval)
@@ -52,10 +58,16 @@ static int env_int(const char *name, int def, int minval)
     return (v < minval) ? minval : v;
 }
 
-/* Deterministic block generator: same data on whichever process runs it. */
+/* Deterministic block generator: same data on whichever process runs it.
+ * Stand-in for DistPCA's decode + standardize, which is OpenMP-parallel.
+ * Parallel over columns when compiled with OpenMP; each entry depends only
+ * on (b, i, j), so the data are identical for any thread count. */
 static void gen_block(int b, double *A)
 {
     int i, j;
+#ifdef _OPENMP
+#pragma omp parallel for private(i) schedule(static)
+#endif
     for (j = 0; j < W; j++)
         for (i = 0; i < M; i++) {
             unsigned long x = (unsigned long)b * 1000003UL
@@ -69,11 +81,15 @@ static void gen_block(int b, double *A)
 /* One block: generate, then Z = A^T Q and out (+)= A Z. */
 static void do_block(int b, double *out, double beta)
 {
+    double t0 = torc_gettime(), t1;
     gen_block(b, Ablk);
+    t1 = torc_gettime();
+    gen_local += t1 - t0;
     cblas_dgemm(CblasColMajor, CblasTrans, CblasNoTrans, W, K, M,
                 1.0, Ablk, M, Q, M, 0.0, Z, W);
     cblas_dgemm(CblasColMajor, CblasNoTrans, CblasNoTrans, M, K, W,
                 1.0, Ablk, M, Z, W, beta, out, M);
+    gemm_local += torc_gettime() - t1;
 }
 
 void range_task(int *pb0, int *pnb, int *powner)
@@ -98,7 +114,7 @@ void driver(void)
 {
     int me = torc_node_id(), np = torc_num_nodes();
     int pass, b, i, ntasks, total_passes = PASSES + 1;   /* pass 0 = warm-up */
-    double t0, my_time, max_time, busy_tot, cs, cs_min, cs_max, cs_ref = 0.0;
+    double t0, my_time, max_time, busy_tot, gen_tot, gemm_tot, cs, cs_min, cs_max, cs_ref = 0.0;
     int stolen_tasks, stolen_blocks, ok = 1;
 
     MPI_Comm_dup(MPI_COMM_WORLD, &comm);
@@ -111,14 +127,20 @@ void driver(void)
     for (i = 0; i < M * K; i++) Q[i] = 1.0 / (1.0 + i % 17);
 
     ntasks = (NB + BPT - 1) / BPT;
-    if (me == 0)
+    if (me == 0) {
+#ifdef _OPENMP
+        printf("openmp: %d threads for block generation\n", omp_get_max_threads());
+#else
+        printf("openmp: not compiled in, block generation is serial\n");
+#endif
         printf("config: np=%d LB=%d NB=%d BPT=%d tasks/proc=%d M=%d W=%d K=%d PASSES=%d SLOW_RANK=%d SLOW_FACTOR=%d\n",
                np, LB, NB, BPT, ntasks, M, W, K, PASSES, SLOW_RANK, SLOW_FACTOR);
+    }
 
     for (pass = 0; pass < total_passes; pass++) {
         memset(Y, 0, sizeof(double) * M * K);
         tasks_foreign = blocks_foreign = 0;
-        busy_local = 0.0;
+        busy_local = gen_local = gemm_local = 0.0;
 
         MPI_Barrier(comm);
         t0 = torc_gettime();
@@ -155,13 +177,16 @@ void driver(void)
 
         MPI_Reduce(&my_time, &max_time, 1, MPI_DOUBLE, MPI_MAX, 0, comm);
         MPI_Reduce(&busy_local, &busy_tot, 1, MPI_DOUBLE, MPI_SUM, 0, comm);
+        MPI_Reduce(&gen_local, &gen_tot, 1, MPI_DOUBLE, MPI_SUM, 0, comm);
+        MPI_Reduce(&gemm_local, &gemm_tot, 1, MPI_DOUBLE, MPI_SUM, 0, comm);
         MPI_Reduce(&tasks_foreign, &stolen_tasks, 1, MPI_INT, MPI_SUM, 0, comm);
         MPI_Reduce(&blocks_foreign, &stolen_blocks, 1, MPI_INT, MPI_SUM, 0, comm);
 
         if (me == 0 && pass > 0)
-            printf("pass %d: time=%.4f s  busy_total=%.4f s  idle_frac=%.3f  "
+            printf("pass %d: time=%.4f s  busy_total=%.4f s (gen %.4f, gemm %.4f)  idle_frac=%.3f  "
                    "stolen_tasks=%d stolen_blocks=%d  checksum=%.15e\n",
-                   pass, max_time, busy_tot, 1.0 - busy_tot / (np * max_time),
+                   pass, max_time, busy_tot, gen_tot, gemm_tot,
+                   1.0 - busy_tot / (np * max_time),
                    stolen_tasks, stolen_blocks, cs);
     }
 
